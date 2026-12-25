@@ -1,931 +1,950 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Игра: Найди сову и вставь предлог</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Philosopher:ital,wght@0,400;0,700;1,400;1,700&display=swap');
+  <meta charset="UTF-8">
+  <title>Butterfly -ing Game</title>
+  <!-- Заранее загружаем графику и шрифт, чтобы ничего не мигало на старте -->
+  <link rel="preload" as="image" href="assets/back.webp">
+  <link rel="preload" as="image" href="assets/yellow_wings.webp">
+  <link rel="preload" as="image" href="assets/yellow_body.webp">
+  <link rel="preload" as="image" href="assets/blue_wings.webp">
+  <link rel="preload" as="image" href="assets/blue_body.webp">
+  <link rel="preload" as="image" href="assets/pink_wings.webp">
+  <link rel="preload" as="image" href="assets/pink_body.webp">
+  <style>
+    @font-face {
+      font-family: 'Chewy';
+      src: url('assets/chewy.woff2') format('woff2');
+      font-display: swap;
+    }
 
-        :root {
-            --spring: cubic-bezier(.34, 1.56, .64, 1);
-            --soft: cubic-bezier(.22, 1, .36, 1);
-            --ink: #2b1404;
-        }
+    /* Базовые стили и сброс */
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+      font-family: 'Chewy', 'Comic Sans MS', cursive;
+      letter-spacing: 1px;
+    }
 
-        body, html {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #0b0a1c;
-            -webkit-tap-highlight-color: transparent;
-        }
+    /* Фон игры */
+    body {
+      background: #b9c98f url('assets/back.webp') center / cover no-repeat;
+    }
 
-        #game-container {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
-            opacity: 0;
-            transition: opacity 1.2s ease;
-        }
-        #game-container.ready { opacity: 1; }
+    /* ---------- Атмосфера: солнечный свет и пыльца ---------- */
+    .sunlight, .pollen {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
 
-        /* Фон чуть больше экрана: запас для мягкого движения за курсором */
-        #backdrop {
-            position: absolute;
-            inset: -20px;
-            background: url('forest.webp') center / cover;
-            will-change: transform;
-        }
+    .sunlight {
+      z-index: 1;
+      background:
+        radial-gradient(ellipse 60% 55% at 45% -5%, rgba(255, 246, 200, 0.75), rgba(255, 246, 200, 0) 100%);
+      animation: sunBreath 7s ease-in-out infinite alternate;
+    }
 
-        /* Туман у земли */
-        .mist {
-            position: absolute;
-            left: -30%;
-            bottom: -12%;
-            width: 160%;
-            height: 45%;
-            pointer-events: none;
-            background:
-                radial-gradient(closest-side, rgba(150, 170, 255, .20), transparent) 0 40% / 45% 70% no-repeat,
-                radial-gradient(closest-side, rgba(120, 220, 220, .14), transparent) 55% 80% / 50% 60% no-repeat,
-                radial-gradient(closest-side, rgba(180, 150, 255, .18), transparent) 100% 40% / 40% 75% no-repeat;
-            animation: drift 26s ease-in-out infinite alternate;
-        }
-        .mist.two { animation-duration: 37s; animation-direction: alternate-reverse; bottom: -20%; }
-        @keyframes drift { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
+    .pollen { z-index: 2; }
 
-        #scene-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
-        #top-fx   { position: fixed;    inset: 0; width: 100%; height: 100%; z-index: 120; pointer-events: none; }
+    .pollen i {
+      position: absolute;
+      bottom: -30px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 252, 220, 0.95), rgba(255, 240, 160, 0.45) 40%, rgba(255, 240, 160, 0) 70%);
+      opacity: 0;
+      animation: pollenRise linear infinite;
+    }
 
-        #eyes-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; will-change: transform; }
+    @keyframes sunBreath {
+      from { opacity: 0.45; }
+      to { opacity: 1; }
+    }
 
-        /* ---------- Глаза ---------- */
-        .eye {
-            position: absolute;
-            width: 100px;
-            height: 100px;
-            opacity: 0;
-            cursor: pointer;
-            pointer-events: none;
-            transition: opacity .7s ease;
-        }
-        .eye.blink, .eye.frozen { opacity: 1; pointer-events: auto; }
+    @keyframes pollenRise {
+      0% { transform: translate3d(0, 0, 0); opacity: 0; }
+      15% { opacity: 0.9; }
+      50% { transform: translate3d(var(--sway), -55vh, 0); opacity: 0.6; }
+      85% { opacity: 0.8; }
+      100% { transform: translate3d(0, -108vh, 0); opacity: 0; }
+    }
 
-        /* Свечение — обычный градиент вместо тяжёлого фильтра */
-        .eye::before, .eye::after {
-            content: '';
-            position: absolute;
-            inset: -28% -34%;
-            border-radius: 50%;
-            background: radial-gradient(closest-side, rgba(200, 205, 255, .55), rgba(170, 160, 255, .18) 55%, transparent);
-            animation: breathe 3.4s ease-in-out infinite;
-        }
-        .eye::after {
-            background: radial-gradient(closest-side, rgba(255, 215, 100, .85), rgba(255, 180, 40, .28) 55%, transparent);
-            opacity: 0;
-            animation: none;
-            transition: opacity .35s ease;
-            z-index: -1;
-        }
-        .eye.frozen::after { opacity: 1; }
-        @keyframes breathe { 50% { transform: scale(1.14); opacity: .65; } }
+    /* ---------- Бабочки ---------- */
+    .butterfly {
+      width: 160px;
+      height: 160px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      cursor: pointer;
+      z-index: 10;
+      /* Движение только через transform: браузер не пересчитывает разметку */
+      will-change: transform;
+    }
 
-        .eye-tilt { position: absolute; inset: 0; animation: tilt var(--tilt-time, 9s) ease-in-out infinite; animation-delay: var(--delay, 0s); }
-        /* Совы любят наклонять голову */
-        @keyframes tilt {
-            0%, 30%, 100% { transform: rotate(0); }
-            38%, 58%      { transform: rotate(var(--tilt, 9deg)); }
-            66%, 82%      { transform: rotate(calc(var(--tilt, 9deg) * -.6)); }
-        }
-        .eye-size { position: absolute; inset: 0; transition: transform .35s var(--spring); }
-        .eye:hover .eye-size { transform: scale(1.12); }
-        .eye.frozen .eye-size { transform: scale(1.2); }
+    /* Мягкое сияние при наведении (вместо тяжёлого filter) */
+    .butterfly::before {
+      content: '';
+      position: absolute;
+      inset: -20px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 250, 200, 0.95), rgba(255, 240, 150, 0.4) 45%, rgba(255, 240, 150, 0) 70%);
+      opacity: 0;
+      transition: opacity 0.25s;
+      pointer-events: none;
+    }
 
-        /* Веки: раскрываются при появлении, закрываются при исчезновении */
-        .eye-open { position: absolute; inset: 0; transform: scaleY(.04); transition: transform .6s var(--soft); }
-        .eye.blink .eye-open, .eye.frozen .eye-open { transform: scaleY(1); }
-        .eye-lid { position: absolute; inset: 0; animation: lids var(--lid-time, 5s) linear infinite; animation-delay: var(--delay, 0s); }
-        .eye.frozen .eye-lid { animation: none; }
-        @keyframes lids {
-            0%, 44%, 50%, 90%, 100% { transform: scaleY(1); }
-            47%  { transform: scaleY(.05); }
-            92%  { transform: scaleY(.05); }
-            94%  { transform: scaleY(1); }
-            96%  { transform: scaleY(.05); }
-        }
-        .eye img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; user-select: none; }
+    .butterfly:hover::before, .butterfly.catching::before { opacity: 1; }
 
-        /* ---------- Найденные совы: созвездие сверху ---------- */
-        #stars {
-            position: absolute;
-            z-index: 105;
-            top: 12px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: clamp(3px, .7vw, 10px);
-            pointer-events: none;
-        }
-        #stars svg {
-            width: clamp(14px, 1.9vw, 24px);
-            height: clamp(14px, 1.9vw, 24px);
-            fill: rgba(200, 205, 255, .16);
-            stroke: rgba(210, 215, 255, .5);
-            stroke-width: 1.2;
-            transition: fill .4s, stroke .4s;
-        }
-        #stars svg:nth-child(even) { margin-top: 7px; }
-        #stars svg.lit { fill: #ffe08a; stroke: #fff4cf; animation: light .7s var(--spring); }
-        @keyframes light { 0% { transform: scale(.4) rotate(-90deg); } 50% { transform: scale(1.9); } 100% { transform: scale(1); } }
+    .butterfly.catching { z-index: 60; pointer-events: none; }
 
-        /* ---------- Табло ---------- */
-        #modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: radial-gradient(circle at center, rgba(12, 8, 40, .45), rgba(3, 2, 14, .82));
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 100;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity .4s ease;
-        }
-        #modal-overlay.active { opacity: 1; pointer-events: auto; }
+    .figure {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(.34, 1.56, .64, 1);
+    }
 
-        /* Табло вырастает из глаз, на которые нажали */
-        #board-fly {
-            transform: translate(var(--from-x, 0px), var(--from-y, 0px)) scale(.08) rotate(-8deg);
-            transition: transform .4s cubic-bezier(.5, 0, .75, 0);
-        }
-        #modal-overlay.active #board-fly { transform: none; transition: transform .75s cubic-bezier(.2, 1.25, .4, 1); }
-        #board-float { animation: hover-float 6s ease-in-out infinite; }
-        @keyframes hover-float { 50% { transform: translateY(-9px) rotate(.4deg); } }
+    .butterfly .figure { animation: appear 0.6s cubic-bezier(.34, 1.56, .64, 1) var(--appear, 0s) backwards; }
+    .butterfly:hover .figure { transform: scale(1.1); }
 
-        #board {
-            position: relative;
-            width: 700px;
-            max-width: 95vw;
-            height: 480px;
-            max-height: 68vw;
-            background-image: url('board.webp');
-            background-size: 100% 100%;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            padding: min(100px, 14vw) min(100px, 14vw) min(40px, 6vw);
-            box-sizing: border-box;
-            text-align: center;
-            color: #fff;
-        }
-        #board > * { position: relative; }
+    /* Крылья: две половины одной картинки, складываются к телу */
+    .wing, .torso {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      background-repeat: no-repeat;
+    }
 
-        /* Блик, пробегающий по зеркалу */
-        #board > .sheen {
-            position: absolute;
-            left: 16%; right: 16%; top: 28%; bottom: 15%;
-            overflow: hidden;
-            border-radius: 22px;
-            pointer-events: none;
-        }
-        .sheen::before {
-            content: '';
-            position: absolute;
-            top: -30%; bottom: -30%; left: 0;
-            width: 34%;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent);
-            transform: translateX(-160%) rotate(18deg);
-        }
-        #modal-overlay.active .sheen::before { animation: sheen 5.5s .5s ease-in-out infinite; }
-        @keyframes sheen { 0% { transform: translateX(-160%) rotate(18deg); } 30%, 100% { transform: translateX(420%) rotate(18deg); } }
+    .wing {
+      width: 50%;
+      background-size: 200% 100%;
+      animation: flap var(--flap, 0.42s) ease-in-out var(--phase, 0s) infinite alternate;
+    }
 
-        #board.shake { animation: shake .5s ease; }
-        @keyframes shake {
-            15% { transform: translateX(-13px) rotate(-1deg); }
-            35% { transform: translateX(10px) rotate(.8deg); }
-            55% { transform: translateX(-7px); }
-            75% { transform: translateX(4px); }
-        }
+    .wing.l { left: 0; background-position: 0 0; transform-origin: 100% 50%; }
+    .wing.r { left: 50%; background-position: 100% 0; transform-origin: 0 50%; }
+    .torso { left: 0; width: 100%; background-size: 100% 100%; }
 
-        #question-text {
-            font-family: 'Philosopher', sans-serif;
-            font-size: min(38px, 5.2vw);
-            font-weight: 700;
-            color: var(--ink);
-            margin: 0 0 min(35px, 4.5vw);
-            line-height: 1.4;
-            word-wrap: break-word;
-        }
-        /* Слова проявляются одно за другим */
-        #question-text .w { display: inline-block; animation: word .5s var(--soft) both; animation-delay: calc(.22s + var(--i) * 45ms); }
-        @keyframes word { from { opacity: 0; transform: translateY(14px); } }
+    .yellow .wing { background-image: url('assets/yellow_wings.webp'); }
+    .yellow .torso { background-image: url('assets/yellow_body.webp'); }
+    .blue .wing { background-image: url('assets/blue_wings.webp'); }
+    .blue .torso { background-image: url('assets/blue_body.webp'); }
+    .pink .wing { background-image: url('assets/pink_wings.webp'); }
+    .pink .torso { background-image: url('assets/pink_body.webp'); }
 
-        .gap {
-            display: inline-block;
-            min-width: 50px;
-            height: 1.25em;
-            line-height: 1.25em;
-            margin: 0 5px;
-            vertical-align: bottom;
-            border-bottom: 3px solid var(--ink);
-            transition: border-color .3s;
-        }
-        .gap.filled { border-color: #15803d; color: #15803d; }
-        .gap b { display: inline-block; animation: drop-in .5s var(--spring); }
-        @keyframes drop-in { from { opacity: 0; transform: translateY(45px) scale(.5); } }
+    @keyframes flap {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0.42); }
+    }
 
-        .buttons { display: flex; gap: min(20px, 3vw); }
+    @keyframes appear {
+      from { transform: scale(0); opacity: 0; }
+    }
 
-        .prep-btn {
-            font-family: 'Philosopher', sans-serif;
-            background: linear-gradient(#4b3d78, #2a2150);
-            border: 2px solid #deb887;
-            color: white;
-            font-size: min(24px, 4.6vw);
-            font-weight: bold;
-            padding: min(10px, 2vw) min(25px, 4.5vw);
-            border-radius: 10px;
-            cursor: pointer;
-            text-transform: uppercase;
-            box-shadow: 0 5px 0 #1a1436, 0 9px 16px rgba(40, 25, 90, .35);
-            transition: transform .25s var(--spring), box-shadow .2s, background-color .2s, filter .2s;
-        }
-        .prep-btn:hover { transform: translateY(-4px) scale(1.06); filter: brightness(1.25); box-shadow: 0 8px 0 #1a1436, 0 15px 22px rgba(40, 25, 90, .4); }
-        .prep-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #1a1436; transition-duration: .06s; }
-        .prep-btn:focus-visible { outline: 3px solid #fbbf24; outline-offset: 3px; }
-        .prep-btn.right { background: linear-gradient(#22a559, #15703a); border-color: #bbf7d0; }
-        .prep-btn.wrong { background: linear-gradient(#c94a4a, #8f2626); border-color: #fecaca; }
+    /* На паузе всё под окном вопроса замирает */
+    .paused .butterfly:not(.catching) .wing,
+    .paused .pollen i,
+    .paused .sunlight { animation-play-state: paused; }
 
-        #board > #feedback {
-            position: absolute;
-            top: -60px;
-            left: 0;
-            width: 100%;
-            font-family: 'Philosopher', sans-serif;
-            font-size: min(46px, 9vw);
-            font-weight: bold;
-        }
-        #feedback span { display: inline-block; animation: pop .5s var(--spring); }
-        @keyframes pop { from { opacity: 0; transform: translateY(24px) scale(.4); } }
+    /* ---------- Искры и конфетти ---------- */
+    #fx {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 250;
+      pointer-events: none;
+      display: none;
+    }
 
-        .correct-text { color: #4ade80; text-shadow: 0 0 15px rgba(74, 222, 128, 0.4), 2px 2px 5px rgba(0,0,0,1); }
-        .wrong-text { color: #f87171; text-shadow: 0 0 15px rgba(248, 113, 113, 0.4), 2px 2px 5px rgba(0,0,0,1); }
+    /* ---------- Индикатор счета ---------- */
+    .score-board {
+      position: absolute;
+      top: 40px;
+      left: 40px;
+      z-index: 50;
+      font-size: 28px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #3f6d4e;
+      padding: 14px 30px 16px;
+      border-radius: 20px;
+      box-shadow: 0 6px 0 rgba(74, 124, 89, 0.35), 0 12px 24px rgba(40, 60, 30, 0.2);
+      display: none;
+      border: 3px solid #88d49e;
+    }
 
-        /* ---------- Финал ---------- */
-        .final-owl {
-            height: min(220px, 32vw);
-            margin: 0 auto;
-            transform-origin: 50% 95%;
-            animation: land 1.1s var(--spring) both, sway 4s 1.1s ease-in-out infinite;
-        }
-        @keyframes land { from { opacity: 0; transform: translateY(-160px) scale(.6); } 60% { opacity: 1; } }
-        @keyframes sway { 25% { transform: rotate(-3deg) scale(1.02, .985); } 75% { transform: rotate(3deg) scale(.99, 1.02); } }
+    .progress {
+      height: 10px;
+      margin-top: 10px;
+      border-radius: 5px;
+      background: #dcefe1;
+      overflow: hidden;
+    }
 
-        .final-text {
-            position: absolute;
-            width: 100%;
-            text-align: center;
-            font-family: 'Philosopher', sans-serif;
-            font-weight: bold;
-            z-index: 110;
-        }
-        .final-text span { display: inline-block; white-space: pre; animation: letter .6s var(--spring) both; animation-delay: calc(.35s + var(--i) * 40ms); }
-        @keyframes letter { from { opacity: 0; transform: translateY(40px) scale(.3) rotate(-20deg); } }
-        .final-top-text {
-            top: 5vh;
-            font-size: min(65px, 10vw);
-            color: #fbbf24;
-            text-shadow: 0 0 20px rgba(251, 191, 36, 0.6), 2px 2px 5px rgba(0,0,0,1);
-        }
-        .final-bottom-text {
-            bottom: 5vh;
-            font-size: min(50px, 6.2vw);
-            color: #4ade80;
-            text-shadow: 0 0 20px rgba(74, 222, 128, 0.6), 2px 2px 5px rgba(0,0,0,1);
-        }
+    .progress div {
+      height: 100%;
+      border-radius: 5px;
+      background: linear-gradient(90deg, #ffb703, #fb8500);
+      transform: translateX(-100%);
+      transition: transform 0.6s cubic-bezier(.34, 1.3, .64, 1);
+    }
 
-        @media (prefers-reduced-motion: reduce) {
-            .mist, .eye-tilt, #board-float, .sheen::before, .eye::before, #board.shake { animation: none !important; }
-        }
-    </style>
+    .score-board.bump { animation: bump 0.45s ease-out; }
+
+    @keyframes bump {
+      35% { transform: scale(1.12) rotate(-2deg); }
+      70% { transform: scale(0.97) rotate(1deg); }
+    }
+
+    /* ---------- Кнопки ---------- */
+    .btn {
+      font-family: inherit;
+      font-size: 24px;
+      background: linear-gradient(#ffc933, #ffae00);
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.22);
+      padding: 15px 40px;
+      border-radius: 30px;
+      cursor: pointer;
+      border: 4px solid #fb8500;
+      box-shadow: 0 6px 0 #d96f00, 0 12px 20px rgba(0,0,0,0.2);
+      transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .btn:hover { filter: brightness(1.07); }
+    .btn:focus-visible { outline: 4px solid #219ebc; outline-offset: 3px; }
+
+    .btn:active {
+      transform: translateY(6px);
+      box-shadow: 0 0 0 #d96f00, 0 4px 10px rgba(0,0,0,0.2);
+    }
+
+    .start-screen {
+      position: absolute;
+      top: 40px;
+      left: 40px;
+      text-align: center;
+      z-index: 100;
+      background: rgba(255, 255, 255, 0.92);
+      padding: 40px;
+      border-radius: 24px;
+      border: 5px solid #88d49e;
+      box-shadow: 0 16px 40px rgba(40, 60, 30, 0.28);
+      animation: popIn 0.5s cubic-bezier(.34, 1.4, .64, 1) backwards;
+    }
+
+    .start-screen h1 {
+      color: #3f6d4e;
+      margin-top: 0;
+      margin-bottom: 30px;
+      font-size: 36px;
+      font-weight: normal;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.8); opacity: 0; }
+    }
+
+    /* ---------- Модальное окно вопроса ---------- */
+    .question-overlay {
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(24, 40, 24, 0.5);
+      display: none;
+      z-index: 200;
+      backdrop-filter: blur(4px);
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+    }
+
+    .question-box {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #fff;
+      padding: 70px 40px 40px;
+      border-radius: 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+      width: 90%;
+      max-width: 500px;
+      text-align: center;
+      border: 5px solid #88d49e;
+      transition: border-color 0.3s, box-shadow 0.3s;
+      animation: boxIn 0.35s cubic-bezier(.34, 1.4, .64, 1);
+    }
+
+    @keyframes boxIn {
+      from { transform: translate(-50%, -50%) scale(0.8); opacity: 0; }
+    }
+
+    .question-box.correct {
+      border-color: #ffb703;
+      box-shadow: 0 0 0 8px rgba(255, 215, 90, 0.45), 0 20px 60px rgba(255, 190, 40, 0.55);
+    }
+
+    /* Пойманная бабочка сидит на верхнем краю окна */
+    .portrait {
+      position: absolute;
+      top: -84px;
+      left: 50%;
+      width: 150px;
+      height: 150px;
+      margin-left: -75px;
+      --flap: 0.9s;
+    }
+
+    .correct .portrait { --flap: 0.18s; }
+
+    .question-content {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .base-word {
+      font-size: 32px;
+      color: #176f86;
+      background: #e0fbfc;
+      padding: 10px 20px;
+      border-radius: 12px;
+      min-width: 120px;
+    }
+
+    .arrow {
+      font-size: 32px;
+      color: #fb8500;
+      font-weight: bold;
+    }
+
+    .answer-input {
+      font-size: 28px;
+      padding: 10px 15px;
+      border: 3px solid #ccc;
+      border-radius: 12px;
+      width: 180px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      font-family: inherit;
+    }
+
+    .answer-input:focus {
+      border-color: #ffb703;
+      box-shadow: 0 0 0 5px rgba(255, 183, 3, 0.22);
+    }
+
+    /* Убираем стандартные системные стили блокировки браузера */
+    .answer-input:disabled {
+      background-color: #eefaf1;
+      color: #3f6d4e;
+      -webkit-text-fill-color: #3f6d4e;
+      border-color: #88d49e;
+      -webkit-appearance: none;
+      box-shadow: none;
+      opacity: 1;
+    }
+
+    /* Анимация ошибки */
+    .shake {
+      animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+      border-color: #e63946 !important;
+      color: #e63946;
+    }
+
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-1px, 0, 0); }
+      20%, 80% { transform: translate3d(2px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+      40%, 60% { transform: translate3d(4px, 0, 0); }
+    }
+
+    .action-buttons {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+    }
+
+    .check-btn {
+      background: linear-gradient(#7ccb93, #5fb57a);
+      border-color: #4a7c59;
+      box-shadow: 0 5px 0 #3b6648;
+    }
+
+    .check-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+      filter: none;
+    }
+
+    .cancel-btn {
+      background: linear-gradient(#ee5360, #dc2f3d);
+      border-color: #a82a35;
+      box-shadow: 0 5px 0 #8a1f29;
+      padding: 15px 25px;
+    }
+
+    .feedback {
+      height: 28px;
+      margin-bottom: 15px;
+      font-size: 22px;
+      color: #e63946;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    /* ---------- Финальное сообщение ---------- */
+    .final-message {
+      display: none;
+      position: absolute;
+      top: 40px;
+      left: 40px;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 40px;
+      border-radius: 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+      z-index: 300;
+      text-align: center;
+      border: 5px solid #ffb703;
+      animation: popIn 0.6s cubic-bezier(.34, 1.5, .64, 1);
+    }
+
+    .final-message h2 {
+      font-size: 48px;
+      font-weight: normal;
+      color: #fb8500;
+      margin-top: 0;
+      margin-bottom: 10px;
+    }
+
+    .final-message p {
+      font-size: 24px;
+      color: #666;
+      margin-bottom: 30px;
+    }
+
+    /* Если в системе отключены анимации, убираем только декоративные */
+    @media (prefers-reduced-motion: reduce) {
+      .pollen { display: none; }
+      .sunlight, .start-screen, .question-box, .final-message,
+      .butterfly .figure, .score-board.bump { animation: none; }
+    }
+  </style>
 </head>
 <body>
 
-    <div id="game-container">
-        <div id="backdrop"></div>
-        <div class="mist"></div>
-        <div class="mist two"></div>
-        <!-- Светлячки, падающие звёзды и летящие совы -->
-        <canvas id="scene-fx"></canvas>
-        <div id="eyes-layer"></div>
-        <div id="stars" aria-hidden="true"></div>
+<div class="sunlight"></div>
+<div class="pollen" id="pollen"></div>
+
+<div class="score-board" id="scoreBoard">🦋 Captured: <span id="scoreValue">0</span> / 15
+  <div class="progress"><div id="progressBar"></div></div>
+</div>
+
+<div class="start-screen" id="startScreen">
+  <h1>Add the -ing ending!</h1>
+  <button class="btn" id="startBtn">Start Game</button>
+</div>
+
+<!-- Окно вопроса -->
+<div class="question-overlay" id="questionOverlay">
+  <div class="question-box" id="questionBox">
+    <div class="portrait" id="portrait">
+      <div class="figure"><div class="wing l"></div><div class="wing r"></div><div class="torso"></div></div>
     </div>
-
-    <!-- Модальное окно с заданием -->
-    <div id="modal-overlay">
-        <div id="board-fly"><div id="board-float">
-            <div id="board">
-                <div class="sheen"></div>
-                <div id="question-text"></div>
-                <div class="buttons">
-                    <button class="prep-btn" onclick="checkAnswer('in', this)">IN</button>
-                    <button class="prep-btn" onclick="checkAnswer('on', this)">ON</button>
-                    <button class="prep-btn" onclick="checkAnswer('at', this)">AT</button>
-                </div>
-                <div id="feedback" aria-live="polite"></div>
-            </div>
-        </div></div>
+    <div class="question-content">
+      <div class="base-word" id="baseWord">play</div>
+      <div class="arrow">➔</div>
+      <input type="text" id="answerInput" class="answer-input" placeholder="...ing" autocomplete="off" autocapitalize="off" spellcheck="false">
     </div>
+    <div class="feedback" id="feedbackMsg">Try again!</div>
+    <div class="action-buttons">
+      <button class="btn check-btn" id="checkBtn">Check</button>
+      <button class="btn cancel-btn" id="cancelBtn">Cancel</button>
+    </div>
+  </div>
+</div>
 
-    <!-- Искры и перья поверх табло -->
-    <canvas id="top-fx"></canvas>
+<!-- Финальный экран -->
+<div class="final-message" id="finalMessage">
+  <h2>Well done!</h2>
+  <p>You caught all the butterflies!</p>
+  <button class="btn" id="playAgainBtn">Play Again</button>
+</div>
 
-    <script>
-        // База вопросов по английскому языку (Предлоги времени) - 15 штук
-        const questions = [
-            { text: "I usually get up ___ 7 o'clock.", correct: "at" },
-            { text: "My birthday is ___ May.", correct: "in" },
-            { text: "We have English classes ___ Monday.", correct: "on" },
-            { text: "The weather is cold ___ winter.", correct: "in" },
-            { text: "I like to read books ___ the evening.", correct: "in" },
-            { text: "The party is ___ 31st October.", correct: "on" },
-            { text: "I go to bed ___ midnight.", correct: "at" },
-            { text: "See you ___ the weekend!", correct: "at" },
-            { text: "He was born ___ 2010.", correct: "in" },
-            { text: "Let's meet ___ Friday morning.", correct: "on" },
-            { text: "The concert starts ___ half past eight.", correct: "at" },
-            { text: "Leaves fall from trees ___ autumn.", correct: "in" },
-            { text: "I usually go on holiday ___ summer.", correct: "in" },
-            { text: "The train leaves ___ 10:30 AM.", correct: "at" },
-            { text: "We open presents ___ Christmas Day.", correct: "on" }
-        ];
+<canvas id="fx"></canvas>
 
-        const container = document.getElementById('game-container');
-        const eyesLayer = document.getElementById('eyes-layer');
-        const backdrop = document.getElementById('backdrop');
-        const starsElement = document.getElementById('stars');
-        const modal = document.getElementById('modal-overlay');
-        const board = document.getElementById('board');
-        const boardFly = document.getElementById('board-fly');
-        const questionElement = document.getElementById('question-text');
-        const feedbackElement = document.getElementById('feedback');
+<script>
+  // Данные для уровня A1. Обратите внимание на правила:
+  // - play -> playing
+  // - run -> running (удвоение)
+  // - make -> making (выпадение e)
+  const wordList = [
+    { base: "play", answer: "playing" },
+    { base: "run", answer: "running" },
+    { base: "make", answer: "making" },
+    { base: "swim", answer: "swimming" },
+    { base: "read", answer: "reading" },
+    { base: "go", answer: "going" },
+    { base: "eat", answer: "eating" },
+    { base: "sleep", answer: "sleeping" },
+    { base: "write", answer: "writing" },
+    { base: "sit", answer: "sitting" },
+    { base: "jump", answer: "jumping" },
+    { base: "sing", answer: "singing" },
+    { base: "dance", answer: "dancing" },
+    { base: "watch", answer: "watching" },
+    { base: "get", answer: "getting" }
+  ];
 
-        let currentCorrectAnswer = '';
-        let blinkInterval;
-        let isGamePaused = false;
-        let isAnswered = false; // защита от повторных нажатий после верного ответа
-        let foundCount = 0;
-        let availableQuestions = [];
+  const butterflyColors = ['yellow', 'blue', 'pink'];
+  const SIZE = 160;             // размер бабочки
+  const FRAME = 1000 / 60;      // эталонный кадр: скорости заданы для 60 Гц
+  const CORRECT_DELAY = 3000;   // пауза после верного ответа
 
-        // Координаты глаз: в основном по бокам, изредка в середине
-        const eyePositions = [
-            // Слева (в деревьях)
-            { top: '25%', left: '5%' }, { top: '45%', left: '10%' },
-            { top: '65%', left: '8%' }, { top: '80%', left: '12%' },
-            { top: '35%', left: '15%' },
-            // Справа (в деревьях)
-            { top: '20%', left: '88%' }, { top: '40%', left: '85%' },
-            { top: '60%', left: '92%' }, { top: '75%', left: '82%' },
-            { top: '30%', left: '78%' },
-            // Изредка в середине
-            { top: '15%', left: '45%' }, { top: '85%', left: '55%' }
-        ];
+  // Элементы ищем один раз
+  const $ = id => document.getElementById(id);
+  const ui = {
+    start: $('startScreen'), final: $('finalMessage'),
+    board: $('scoreBoard'), score: $('scoreValue'), bar: $('progressBar'),
+    overlay: $('questionOverlay'), box: $('questionBox'), portrait: $('portrait'),
+    word: $('baseWord'), input: $('answerInput'), feedback: $('feedbackMsg'),
+    check: $('checkBtn')
+  };
 
-        const eyes = [];
-        const rand = (a, b) => a + Math.random() * (b - a);
-        const pick = list => list[Math.floor(Math.random() * list.length)];
-        const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calmMode = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
 
-        // ==================== ЗВУК ====================
-        let audioCtx;
-        let audioInitialized = false;
+  let score = 0;
+  let butterflies = [];
+  let current = null;           // бабочка, для которой открыт вопрос
+  let correctTimer = 0;         // не 0, пока показываем "Correct!"
+  let frameId = 0;
+  let lastTime = 0;
 
-        // Инициализируем аудио при первом клике на экран (правило браузеров)
-        document.addEventListener('click', () => {
-            if (!audioInitialized) {
-                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                audioInitialized = true;
-            }
-        });
+  // ---------- Бабочки ----------
+  class Butterfly {
+    constructor(wordData, index) {
+      this.wordData = wordData;
+      this.color = butterflyColors[Math.floor(Math.random() * butterflyColors.length)];
 
-        function playCorrectSound() {
-            if (!audioCtx) return;
-            if (audioCtx.state === 'suspended') audioCtx.resume();
+      this.element = document.createElement('div');
+      this.element.className = 'butterfly ' + this.color;
+      this.element.innerHTML = '<div class="figure"><div class="wing l"></div><div class="wing r"></div><div class="torso"></div></div>';
+      this.element.style.setProperty('--flap', (0.3 + Math.random() * 0.2).toFixed(2) + 's');
+      this.element.style.setProperty('--phase', (-Math.random()).toFixed(2) + 's');
+      this.element.style.setProperty('--appear', (index * 0.04).toFixed(2) + 's');
 
-            const osc = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
-            osc.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
+      // Начальная позиция (рандомная, но не у самого края)
+      this.x = 50 + Math.random() * (viewW - 200);
+      this.y = 50 + Math.random() * (viewH - 200);
 
-            osc.type = 'sine';
-            // Проигрываем красивый аккорд (арпеджио)
-            osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // До
-            osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // Ми
-            osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); // Соль
-            osc.frequency.setValueAtTime(1046.50, audioCtx.currentTime + 0.3); // Верхнее До
+      // Случайное направление движения (угол в радианах) и скорость
+      this.angle = Math.random() * Math.PI * 2;
+      this.speed = 1.5 + Math.random();
 
-            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
-            gainNode.gain.linearRampToValueAtTime(0.3, audioCtx.currentTime + 0.05);
-            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+      // Смещение для анимации "порхания" (синусоида)
+      this.flutterOffset = Math.random() * 100;
+      this.tilt = 0;
+      this.render();
 
-            osc.start(audioCtx.currentTime);
-            osc.stop(audioCtx.currentTime + 1);
+      this.element.addEventListener('click', () => {
+        if (!current) openQuestion(this);
+      });
+    }
+
+    render() {
+      this.element.style.transform =
+        `translate3d(${this.x.toFixed(2)}px, ${this.y.toFixed(2)}px, 0) rotate(${this.tilt.toFixed(2)}deg)`;
+    }
+
+    // k = сколько эталонных кадров прошло (на экране 60 Гц это 1)
+    move(k, time) {
+      // Очень плавная смена угла
+      this.angle += (Math.random() - 0.5) * 0.015 * Math.sqrt(k);
+
+      const flutter = Math.sin(time / 400 + this.flutterOffset) * 0.4;
+      this.x += Math.cos(this.angle) * this.speed * k;
+      this.y += (Math.sin(this.angle) * this.speed + flutter) * k;
+
+      // Отражение от стен. Разворачиваем, только если летит в стену,
+      // иначе бабочка может "залипнуть" и дрожать у края
+      const maxX = viewW - SIZE, maxY = viewH - SIZE;
+      const dx = Math.cos(this.angle), dy = Math.sin(this.angle);
+      if ((this.x <= 0 && dx < 0) || (this.x >= maxX && dx > 0)) this.angle = Math.PI - this.angle;
+      if ((this.y <= 0 && dy < 0) || (this.y >= maxY && dy > 0)) this.angle = -this.angle;
+      this.x = Math.max(0, Math.min(maxX, this.x));
+      this.y = Math.max(0, Math.min(maxY, this.y));
+
+      // Плавно наклоняемся в сторону полёта
+      const target = Math.cos(this.angle) * this.speed * 9;
+      this.tilt += (target - this.tilt) * Math.min(1, 0.05 * k);
+      this.render();
+    }
+
+    // Пойманная бабочка улетает к счётчику, оставляя искры
+    flyToScore() {
+      const el = this.element;
+      const to = ui.board.getBoundingClientRect();
+      const x0 = this.x, y0 = this.y;
+      const x1 = to.left + 40 - SIZE / 2, y1 = to.top + to.height / 2 - SIZE / 2;
+      const started = performance.now();
+      el.classList.add('catching');
+
+      const step = now => {
+        if (!el.isConnected) return;
+        const t = Math.min(1, Math.max(0, now - started) / 850);
+        const e = t * t * (3 - 2 * t);
+        const x = x0 + (x1 - x0) * e;
+        const y = y0 + (y1 - y0) * e - Math.sin(Math.PI * t) * 70;
+        el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${this.tilt * (1 - t)}deg) scale(${1 - 0.8 * e})`;
+        if (Math.random() < 0.6) fx.sparkle(x + SIZE / 2, y + SIZE / 2, 1, 1.2);
+        if (t < 1) return requestAnimationFrame(step);
+        el.remove();
+        fx.sparkle(x1 + SIZE / 2, y1 + SIZE / 2, 14, 3.5);
+        bumpScore();
+      };
+      requestAnimationFrame(step);
+    }
+  }
+
+  // ---------- Главный игровой цикл (на паузе полностью останавливается) ----------
+  function gameLoop(time) {
+    const k = lastTime ? Math.min(3, (time - lastTime) / FRAME) : 1;
+    lastTime = time;
+    for (const b of butterflies) b.move(k, time);
+    frameId = requestAnimationFrame(gameLoop);
+  }
+
+  function pause() {
+    cancelAnimationFrame(frameId);
+    document.body.classList.add('paused');
+  }
+
+  function resume() {
+    cancelAnimationFrame(frameId);
+    document.body.classList.remove('paused');
+    lastTime = 0;
+    frameId = requestAnimationFrame(gameLoop);
+  }
+
+  function shuffle(list) {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function startGame() {
+    ui.start.style.display = 'none';
+    ui.final.style.display = 'none';
+    ui.board.style.display = 'block';
+
+    // Сброс состояния
+    document.querySelectorAll('.butterfly').forEach(el => el.remove());
+    score = 0;
+    updateScore();
+
+    // Создаем бабочек и добавляем их на страницу одним действием
+    butterflies = shuffle(wordList).map((w, i) => new Butterfly(w, i));
+    document.body.append(...butterflies.map(b => b.element));
+
+    resume();
+  }
+
+  // ---------- Вопрос ----------
+  function openQuestion(butterfly) {
+    current = butterfly;
+    pause();
+
+    ui.input.disabled = false;
+    ui.check.disabled = false;
+    ui.word.textContent = butterfly.wordData.base;
+    ui.input.value = '';
+    ui.input.classList.remove('shake');
+    ui.feedback.style.opacity = '0';
+    ui.box.classList.remove('correct');
+    ui.portrait.className = 'portrait ' + butterfly.color;
+
+    ui.overlay.style.display = 'block';
+    // Фокус на инпут для удобства
+    setTimeout(() => ui.input.focus(), 100);
+  }
+
+  function closeQuestion() {
+    ui.overlay.style.display = 'none';
+    current = null;
+    resume();
+  }
+
+  function cancelQuestion() {
+    // Ответ уже верный: не теряем его, а сразу засчитываем
+    if (correctTimer) catchButterfly();
+    else closeQuestion();
+  }
+
+  function checkAnswer() {
+    if (!current || correctTimer) return;
+
+    if (ui.input.value.trim().toLowerCase() === current.wordData.answer.toLowerCase()) {
+      ui.input.classList.remove('shake');
+      ui.feedback.textContent = "Correct!";
+      ui.feedback.style.color = "#3f7a50";
+      ui.feedback.style.opacity = '1';
+      ui.box.classList.add('correct');
+
+      // Блокируем ввод во время задержки
+      ui.input.disabled = true;
+      ui.check.disabled = true;
+
+      playCorrectSound();
+      const r = ui.box.getBoundingClientRect();
+      fx.sparkle(r.left + r.width / 2, r.top, 45, 7);
+
+      correctTimer = setTimeout(catchButterfly, CORRECT_DELAY);
+    } else {
+      playIncorrectSound();
+      ui.input.classList.remove('shake');
+      void ui.input.offsetWidth; // перезапуск анимации
+      ui.input.classList.add('shake');
+
+      ui.feedback.textContent = "Try again!";
+      ui.feedback.style.color = "#e63946";
+      ui.feedback.style.opacity = '1';
+      ui.input.focus();
+    }
+  }
+
+  function catchButterfly() {
+    clearTimeout(correctTimer);
+    correctTimer = 0;
+    const caught = current;
+    butterflies = butterflies.filter(b => b !== caught);
+    score++;
+    updateScore();
+    closeQuestion();
+
+    if (score === wordList.length) {
+      caught.element.remove();
+      showFinalMessage();
+    } else {
+      caught.flyToScore();
+    }
+  }
+
+  function updateScore() {
+    ui.score.textContent = score;
+    ui.bar.style.transform = `translateX(${score / wordList.length * 100 - 100}%)`;
+  }
+
+  function bumpScore() {
+    ui.board.classList.remove('bump');
+    void ui.board.offsetWidth;
+    ui.board.classList.add('bump');
+  }
+
+  function showFinalMessage() {
+    cancelAnimationFrame(frameId);
+    ui.board.style.display = 'none';
+    ui.final.style.display = 'block';
+    fx.confetti();
+  }
+
+  // ---------- Искры и конфетти: один canvas, работает только когда есть частицы ----------
+  const fx = (() => {
+    const canvas = $('fx');
+    const ctx = canvas.getContext('2d');
+    const colors = ['#fff3a8', '#ffd24a', '#ff9f45', '#ff7fa5', '#7fd4ff', '#ffffff'];
+    const petals = ['#ff8fab', '#ffc2d1', '#ffd166', '#8ecae6', '#95d5b2', '#cdb4db'];
+    let parts = [], running = false, last = 0, dpr = 1;
+
+    // Звёздочки рисуем один раз и дальше только копируем
+    const stars = colors.map(color => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalAlpha = 0.45;
+      g.fillStyle = glow;
+      g.fillRect(0, 0, 64, 64);
+      g.globalAlpha = 1;
+      g.fillStyle = color;
+      g.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 ? 6 : 28, a = i * Math.PI / 4;
+        g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
+      }
+      g.fill();
+      return c;
+    });
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+    }
+
+    function run() {
+      if (running) return;
+      running = true;
+      last = 0;
+      resize();
+      canvas.style.display = 'block';
+      requestAnimationFrame(draw);
+    }
+
+    function draw(now) {
+      const k = last ? Math.min(3, (now - last) / FRAME) : 1;
+      last = now;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      parts = parts.filter(p => (p.life -= k) > 0 && p.y < viewH + 40);
+      for (const p of parts) {
+        const drag = Math.pow(p.drag, k);
+        p.vx *= drag;
+        p.vy = p.vy * drag + p.gravity * k;
+        p.x += (p.vx + (p.petal ? Math.sin(p.life / 14 + p.rot) * 0.9 : 0)) * k;
+        p.y += p.vy * k;
+        p.rot += p.spin * k;
+
+        const cos = Math.cos(p.rot) * dpr, sin = Math.sin(p.rot) * dpr;
+        ctx.setTransform(cos, sin, -sin, cos, p.x * dpr, p.y * dpr);
+        if (p.petal) {
+          ctx.globalAlpha = Math.min(1, p.life / 30);
+          ctx.fillStyle = p.petal;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * (0.25 + 0.4 * Math.abs(Math.sin(p.life / 11))), 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const t = p.life / p.max;
+          const s = p.size * (0.35 + 0.65 * t);
+          ctx.globalAlpha = Math.min(1, t * 2);
+          ctx.drawImage(p.star, -s, -s, s * 2, s * 2);
         }
+      }
 
-        // ==================== ИГРА ====================
-        function initGame() {
-            availableQuestions = [...questions];
+      if (parts.length) return requestAnimationFrame(draw);
+      running = false;
+      canvas.style.display = 'none';
+    }
 
-            starsElement.innerHTML = questions.map(() =>
-                '<svg viewBox="0 0 24 24"><path d="M12 1.5 14.6 9.4 22.5 12 14.6 14.6 12 22.5 9.4 14.6 1.5 12 9.4 9.4Z"/></svg>').join('');
+    const pick = list => list[Math.floor(Math.random() * list.length)];
 
-            eyePositions.forEach(pos => {
-                const eye = document.createElement('div');
-                eye.className = 'eye';
-                eye.style.top = `min(${pos.top}, calc(100% - 100px))`;
-                eye.style.left = `min(${pos.left}, calc(100% - 104px))`;
-                eye.style.setProperty('--delay', `${-rand(0, 9)}s`);
-                eye.style.setProperty('--lid-time', `${rand(4.5, 7.5)}s`);
-                eye.style.setProperty('--tilt-time', `${rand(8, 13)}s`);
-                eye.style.setProperty('--tilt', `${pick([-1, 1]) * rand(7, 13)}deg`);
-                eye.innerHTML = `
-                    <div class="eye-tilt"><div class="eye-size"><div class="eye-open"><div class="eye-lid">
-                        <img src="eye-base.webp" alt="" draggable="false">
-                        <img src="eye-pupils.webp" alt="" draggable="false">
-                    </div></div></div></div>`;
-                eye.pupils = eye.querySelectorAll('img')[1];
-                eye.look = { x: 0, y: 0 };
-                eye.onclick = () => onEyeClick(eye);
-                eyesLayer.appendChild(eye);
-                eyes.push(eye);
-            });
+    return {
+      resize() { if (running) resize(); },
 
-            resize();
-            container.classList.add('ready');
-            requestAnimationFrame(frame);
-            startBlinking();
+      sparkle(x, y, count, power) {
+        if (calmMode) return;
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2, v = power * (0.3 + Math.random() * 0.9);
+          const max = 35 + Math.random() * 40;
+          parts.push({
+            x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+            gravity: 0.05, drag: 0.965, rot: a, spin: (Math.random() - 0.5) * 0.12,
+            size: 7 + Math.random() * 12, life: max, max, star: pick(stars)
+          });
         }
+        run();
+      },
 
-        function blinkRandomEye() {
-            if (isGamePaused) return;
-
-            const availableEyes = eyes.filter(eye => !eye.classList.contains('frozen') && !eye.classList.contains('blink'));
-
-            if (availableEyes.length > 0) {
-                const randomEye = pick(availableEyes);
-                randomEye.classList.add('blink');
-
-                clearTimeout(randomEye.hideTimer);
-                randomEye.hideTimer = setTimeout(() => {
-                    randomEye.classList.remove('blink');
-                }, 10000);
-            }
+      confetti() {
+        if (calmMode) return;
+        for (let i = 0; i < 150; i++) {
+          parts.push({
+            x: Math.random() * viewW, y: -20 - Math.random() * viewH * 0.9,
+            vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2,
+            gravity: 0.045, drag: 0.985, rot: Math.random() * 6, spin: (Math.random() - 0.5) * 0.1,
+            size: 7 + Math.random() * 7, life: 700, max: 700, petal: pick(petals)
+          });
         }
+        run();
+      }
+    };
+  })();
 
-        function startBlinking() {
-            blinkRandomEye();
-            blinkInterval = setInterval(blinkRandomEye, 2000);
-        }
+  // Пыльца в солнечном свете
+  if (!calmMode) {
+    $('pollen').innerHTML = Array.from({ length: 16 }, () => {
+      const size = 6 + Math.random() * 14, time = 14 + Math.random() * 14;
+      return `<i style="left:${(Math.random() * 100).toFixed(1)}%;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px;` +
+        `--sway:${((Math.random() - 0.5) * 160).toFixed(0)}px;` +
+        `animation-duration:${time.toFixed(1)}s;animation-delay:-${(Math.random() * time).toFixed(1)}s"></i>`;
+    }).join('');
+  }
 
-        function onEyeClick(eyeElement) {
-            if (isGamePaused || eyeElement.classList.contains('frozen')) return;
+  // ---------- Звук: встроенный Web Audio вместо библиотеки Tone.js ----------
+  let audio;
 
-            eyeElement.classList.add('frozen');
-            eyeElement.classList.remove('blink');
+  function playNote(freq, delay, length, type, volume) {
+    const t = audio.currentTime + 0.02 + delay;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.005);
+    gain.gain.exponentialRampToValueAtTime(volume * 0.3, t + 0.105);
+    gain.gain.setValueAtTime(volume * 0.3, t + length);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length + 1);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + length + 1);
+  }
 
-            setTimeout(() => {
-                eyeElement.classList.remove('frozen');
-            }, 5000);
+  function withAudio(play) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audio = audio || new Ctx();
+    if (audio.state === 'running') play();
+    else audio.resume().then(play);
+  }
 
-            const r = eyeElement.getBoundingClientRect();
-            const x = r.left + r.width / 2, y = r.top + r.height / 2;
-            boardFly.style.setProperty('--from-x', `${x - innerWidth / 2}px`);
-            boardFly.style.setProperty('--from-y', `${y - innerHeight / 2}px`);
-            // Применяем стартовую точку мгновенно, чтобы табло вылетело именно отсюда
-            boardFly.style.transition = 'none';
-            void boardFly.offsetWidth;
-            boardFly.style.transition = '';
-            burst(x, y, 16, ['#ffe08a', '#ffffff', '#c4b5fd'], 0);
+  function playCorrectSound() {
+    // "Волшебный" аккорд C5-E5-G5-C6
+    withAudio(() => [523.25, 659.25, 783.99, 1046.5].forEach(f => playNote(f, 0, 0.25, 'sine', 0.24)));
+  }
 
-            openModal();
-        }
+  function playIncorrectSound() {
+    withAudio(() => {
+      playNote(261.63, 0, 0.15, 'triangle', 0.5);
+      playNote(196, 0.15, 0.5, 'triangle', 0.5);
+    });
+  }
 
-        function openModal() {
-            if (availableQuestions.length === 0) return;
+  // ---------- События ----------
+  $('startBtn').addEventListener('click', startGame);
+  $('playAgainBtn').addEventListener('click', startGame);
+  ui.check.addEventListener('click', checkAnswer);
+  $('cancelBtn').addEventListener('click', cancelQuestion);
 
-            isGamePaused = true;
-            isAnswered = false;
-            feedbackElement.textContent = '';
-            document.querySelectorAll('.prep-btn').forEach(b => b.classList.remove('right', 'wrong'));
+  // Поддержка нажатия Enter в поле ввода
+  ui.input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.repeat) checkAnswer();
+  });
 
-            const randomIndex = Math.floor(Math.random() * availableQuestions.length);
-            const randomQuestion = availableQuestions[randomIndex];
-            availableQuestions.splice(randomIndex, 1);
-
-            currentCorrectAnswer = randomQuestion.correct;
-            questionElement.innerHTML = randomQuestion.text.split(' ').map((word, i) =>
-                `<span class="w" style="--i:${i}">${word === '___' ? '<span class="gap"></span>' : word}</span>`).join(' ');
-
-            modal.classList.add('active');
-        }
-
-        function checkAnswer(answer, button) {
-            if (isAnswered || !isGamePaused) return;
-
-            if (answer === currentCorrectAnswer) {
-                isAnswered = true;
-                const praiseWords = ["Correct!", "Brilliant!", "Great!"];
-                feedbackElement.innerHTML = `<span class="correct-text">${pick(praiseWords)}</span>`;
-
-                document.querySelectorAll('.prep-btn').forEach(b => b.classList.remove('wrong'));
-                button.classList.add('right');
-                const gap = questionElement.querySelector('.gap');
-                gap.classList.add('filled');
-                gap.innerHTML = `<b>${answer}</b>`;
-
-                playCorrectSound(); // ЗВУК ПОБЕДЫ
-
-                const r = button.getBoundingClientRect();
-                burst(r.left + r.width / 2, r.top + r.height / 2, 26, ['#ffe08a', '#86efac', '#ffffff', '#c4b5fd'], 9);
-                sendStar(r.left + r.width / 2, r.top + r.height / 2, foundCount++);
-
-                setTimeout(() => {
-                    if (availableQuestions.length === 0) {
-                        showEndGame();
-                    } else {
-                        modal.classList.remove('active');
-                        isGamePaused = false;
-                        showDistantOwl();
-                    }
-                }, 1000);
-            } else {
-                feedbackElement.innerHTML = '<span class="wrong-text">Try again!</span>';
-                button.classList.add('wrong');
-                setTimeout(() => button.classList.remove('wrong'), 600);
-                board.classList.remove('shake');
-                void board.offsetWidth;
-                board.classList.add('shake');
-            }
-        }
-
-        function showEndGame() {
-            feedbackElement.innerHTML = '';
-            board.innerHTML = `
-                <div class="sheen"></div>
-                <img src="owl-final.webp" class="final-owl" alt="Final Owl">
-            `;
-
-            const addText = (className, text) => {
-                const el = document.createElement('div');
-                el.className = `final-text ${className}`;
-                el.setAttribute('aria-label', text);
-                let i = 0;
-                // Слова не разрываются при переносе строки
-                el.innerHTML = text.split(' ').map(word =>
-                    `<div style="display:inline-block" aria-hidden="true">${[...word].map(ch => `<span style="--i:${i++}">${ch}</span>`).join('')}</div>`).join(' ');
-                modal.appendChild(el);
-            };
-            addText('final-top-text', 'Congratulations!');
-            addText('final-bottom-text', 'You have found all the owls!');
-
-            // Салют из искр и дождь из перьев
-            const colors = ['#fbbf24', '#4ade80', '#f9a8d4', '#a5f3fc', '#ffffff'];
-            for (let i = 0; i < 9; i++) {
-                setTimeout(() => burst(rand(.12, .88) * innerWidth, rand(.12, .6) * innerHeight, 30, colors, 3), 300 + i * 420);
-            }
-            featherRain = true;
-        }
-
-        // ==================== ГРАФИКА ====================
-        const sceneCanvas = document.getElementById('scene-fx'), sctx = sceneCanvas.getContext('2d');
-        const topCanvas = document.getElementById('top-fx'), tctx = topCanvas.getContext('2d');
-        let W = 0, H = 0, bgRect = { x: 0, y: 0, w: 0, h: 0 };
-
-        function resize() {
-            W = innerWidth; H = innerHeight;
-            const dpr = Math.min(devicePixelRatio || 1, 1.5);
-            for (const [canvas, ctx] of [[sceneCanvas, sctx], [topCanvas, tctx]]) {
-                canvas.width = Math.round(W * dpr);
-                canvas.height = Math.round(H * dpr);
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            }
-            // Где на экране лежит картинка леса (background-size: cover)
-            const bw = W + 40, bh = H + 40, k = Math.max(bw / 2752, bh / 1536);
-            bgRect = { w: 2752 * k, h: 1536 * k };
-            bgRect.x = (W - bgRect.w) / 2;
-            bgRect.y = (H - bgRect.h) / 2;
-        }
-        addEventListener('resize', resize);
-
-        // Мягкое пятно света рисуем один раз для каждого цвета, потом только копируем
-        const glowCache = {};
-        function glow(color) {
-            if (glowCache[color]) return glowCache[color];
-            const c = document.createElement('canvas');
-            c.width = c.height = 128;
-            const g = c.getContext('2d');
-            const n = parseInt(color.slice(1), 16), rgb = `${n >> 16},${n >> 8 & 255},${n & 255}`;
-            const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-            grad.addColorStop(0, `rgba(${rgb},1)`);
-            grad.addColorStop(.18, `rgba(${rgb},.55)`);
-            grad.addColorStop(.5, `rgba(${rgb},.13)`);
-            grad.addColorStop(1, `rgba(${rgb},0)`);
-            g.fillStyle = grad;
-            g.fillRect(0, 0, 128, 128);
-            return glowCache[color] = c;
-        }
-        function drawGlow(ctx, color, x, y, r, alpha) {
-            if (alpha <= 0) return;
-            ctx.globalAlpha = Math.min(1, alpha);
-            ctx.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
-        }
-
-        // ---------- Курсор и параллакс ----------
-        const pointer = { x: innerWidth / 2, y: innerHeight / 2, seen: -1e9 };
-        const cam = { x: 0, y: 0 };
-        addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.seen = performance.now(); });
-
-        // ---------- Огни леса: дупла, грибы (в долях картинки) ----------
-        const lights = [
-            { x: .124, y: .44, r: .075, color: '#8b7bff', a: .40 },
-            { x: .511, y: .558, r: .045, color: '#a78bfa', a: .42 },
-            { x: .513, y: .235, r: .035, color: '#a78bfa', a: .34 },
-            { x: .45, y: .62, r: .025, color: '#a78bfa', a: .34 },
-            { x: .505, y: .855, r: .038, color: '#5eead4', a: .40 },
-            { x: .58, y: .875, r: .034, color: '#5eead4', a: .36 },
-            { x: .38, y: .925, r: .036, color: '#5eead4', a: .36 },
-            { x: .75, y: .835, r: .030, color: '#5eead4', a: .34 },
-            { x: .722, y: .24, r: .10, color: '#ffe3a0', a: .30 }
-        ].map(l => ({ ...l, phase: rand(0, 6.28), speed: rand(.6, 1.2) }));
-
-        // ---------- Светлячки ----------
-        const fireflies = Array.from({ length: calmMotion ? 10 : 34 }, () => ({
-            x: Math.random(), y: rand(.3, 1), depth: rand(.5, 1.6),
-            a: rand(0, 6.28), b: rand(0, 6.28), speed: rand(.25, .7),
-            color: pick(['#ffe9a3', '#ffe9a3', '#b9fbe0', '#c9bcff'])
-        }));
-
-        let meteor = null, nextMeteor = 5;
-
-        // ---------- Летящая сова ----------
-        const load = src => { const i = new Image(); i.src = src; return i; };
-        const owlBody = load('owl-body.webp'), owlWing = load('owl-wing.webp');
-        load('board.webp'); load('owl-final.webp');
-        const OW = 836, OH = 470, PAD = 30;
-        const owlCanvas = document.createElement('canvas');
-        owlCanvas.width = OW; owlCanvas.height = OH + PAD * 2 + 40;
-        const octx = owlCanvas.getContext('2d');
-        let owls = [];
-
-        // Крыло гнём узкими вертикальными полосами: у плеча — неподвижно, к кончику — сильнее
-        function bendWing(img, from, to, root, span, reach, phase) {
-            const STEP = 10;
-            const shift = x => {
-                const d = Math.min(1, Math.max(0, Math.abs(x - root) / span));
-                return reach * Math.pow(d, 1.5) * (.46 - .54 * Math.cos(phase - d * .9));
-            };
-            for (let x = from; x < to; x += STEP) {
-                const w = Math.min(STEP, to - x), y0 = shift(x), slope = (shift(x + w) - y0) / w;
-                octx.setTransform(1, slope, 0, 1, x, PAD + y0);
-                octx.drawImage(img, x, 0, w, OH, 0, 0, w, OH);
-            }
-        }
-
-        function paintOwl(phase) {
-            octx.setTransform(1, 0, 0, 1, 0, 0);
-            octx.clearRect(0, 0, OW, owlCanvas.height);
-            bendWing(owlBody, 520, OW, 520, OW - 520, 195, phase - .15);  // дальнее крыло
-            octx.setTransform(1, 0, 0, 1, 0, PAD);
-            octx.drawImage(owlBody, 0, 0, 520, OH, 0, 0, 520, OH);        // тело
-            bendWing(owlWing, 0, 330, 330, 330, 265, phase);              // ближнее крыло
-        }
-
-        function showDistantOwl() {
-            const right = Math.random() > 0.5;
-            const startX = rand(20, 80), startY = rand(30, 70);
-            const endX = right ? startX + rand(15, 30) : startX - rand(15, 30);
-            const endY = startY - rand(10, 30);
-            owls.push({
-                right, t: 0, life: 3.6, phase: 0, trail: 0,
-                x0: startX, y0: startY, x1: endX, y1: endY,
-                color: pick(['#ffd700', '#22e6ff', '#ff69b4', '#4ade80'])
-            });
-        }
-
-        function drawOwls(dt) {
-            for (const o of owls) {
-                o.t += dt;
-                const k = Math.min(1, o.t / o.life);
-                const e = 1 - Math.pow(1 - k, 1.7); // быстро взлетает, потом планирует
-                o.phase += dt * (9.5 - 3.5 * k);
-                const flap = Math.cos(o.phase);
-                const x = (o.x0 + (o.x1 - o.x0) * e) / 100 * W + cam.x * 1.6;
-                const y = (o.y0 + (o.y1 - o.y0) * e) / 100 * H + Math.sin(k * Math.PI) * H * .05 - flap * 7 + cam.y * 1.6;
-                const alpha = Math.min(1, o.t / .6) * Math.min(1, (o.life - o.t) / .9);
-                if (alpha <= 0) continue;
-                const size = Math.min(350, W * .6) * (.72 + .28 * Math.min(1, k * 2.2));
-
-                sctx.globalCompositeOperation = 'lighter';
-                drawGlow(sctx, o.color, x, y, size * .72, alpha * .55);
-                sctx.globalCompositeOperation = 'source-over';
-
-                paintOwl(o.phase);
-                sctx.save();
-                sctx.globalAlpha = alpha * .96;
-                sctx.translate(x, y);
-                sctx.scale(o.right ? 1 : -1, 1); // на картинке сова смотрит вправо
-                sctx.rotate(-.16 + .2 * k);
-                const h = size * owlCanvas.height / OW;
-                sctx.drawImage(owlCanvas, -size / 2, -h / 2, size, h);
-                sctx.restore();
-
-                // Звёздный след
-                o.trail += dt;
-                while (o.trail > .035) {
-                    o.trail -= .035;
-                    sceneParts.push({
-                        x: x + (o.right ? -1 : 1) * size * rand(.05, .3), y: y + size * rand(-.12, .2),
-                        vx: rand(-15, 15), vy: rand(5, 40), g: 18, drag: .6,
-                        r: rand(3, 9), t: 0, life: rand(.7, 1.5), color: pick([o.color, '#ffffff'])
-                    });
-                }
-            }
-            owls = owls.filter(o => o.t < o.life);
-        }
-
-        // ---------- Частицы ----------
-        let sceneParts = [], topParts = [], comets = [], featherRain = false, rainClock = 0, topDirty = false;
-
-        function burst(x, y, count, colors, feathers) {
-            if (calmMotion) count = Math.ceil(count / 3);
-            for (let i = 0; i < count; i++) {
-                const a = rand(0, 6.28), v = rand(60, 420);
-                topParts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, g: 220, drag: 2.2, r: rand(4, 13), t: 0, life: rand(.6, 1.3), color: pick(colors) });
-            }
-            for (let i = 0; i < feathers; i++) {
-                const a = rand(-2.8, -.35), v = rand(180, 480);
-                addFeather(x, y, Math.cos(a) * v, Math.sin(a) * v, rand(1.6, 2.6));
-            }
-        }
-        function addFeather(x, y, vx, vy, life) {
-            topParts.push({ feather: true, x, y, vx, vy, g: 130, drag: 1.9, r: rand(13, 24), t: 0, life, rot: rand(0, 6.28), spin: rand(-2, 2), sway: rand(0, 6.28), color: pick(['#ffffff', '#e4e0ff', '#dff6ff', '#ffe6f6']) });
-        }
-        function drawFeather(ctx, p, alpha) {
-            ctx.save();
-            ctx.globalAlpha = alpha;
-            ctx.translate(p.x + Math.sin(p.sway + p.t * 3) * 14, p.y);
-            ctx.rotate(p.rot + Math.sin(p.sway + p.t * 3) * .6);
-            ctx.beginPath();
-            ctx.moveTo(-p.r, 0);
-            ctx.quadraticCurveTo(-p.r * .2, -p.r * .5, p.r, 0);
-            ctx.quadraticCurveTo(-p.r * .2, p.r * .5, -p.r, 0);
-            ctx.fillStyle = p.color;
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(-p.r * 1.3, 0);
-            ctx.lineTo(p.r * .75, 0);
-            ctx.strokeStyle = 'rgba(120,110,180,.6)';
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            ctx.restore();
-        }
-        function drawParts(ctx, list, dt) {
-            for (const p of list) {
-                p.t += dt;
-                const slow = Math.exp(-p.drag * dt);
-                p.vx *= slow; p.vy = p.vy * slow + p.g * dt;
-                p.x += p.vx * dt; p.y += p.vy * dt;
-                const left = 1 - p.t / p.life;
-                if (left <= 0) continue;
-                if (p.feather) {
-                    p.rot += p.spin * dt;
-                    drawFeather(ctx, p, Math.min(1, left * 3));
-                } else {
-                    ctx.globalCompositeOperation = 'lighter';
-                    drawGlow(ctx, p.color, p.x, p.y, p.r * (.5 + left * .7), left * 1.3);
-                    ctx.globalCompositeOperation = 'source-over';
-                }
-            }
-            return list.filter(p => p.t < p.life);
-        }
-
-        // Огонёк летит от кнопки к своей звезде наверху
-        function sendStar(x, y, index) {
-            comets.push({ x, y, index, t: 0, bend: rand(-160, 160) });
-        }
-        function drawComets(dt) {
-            for (const c of comets) {
-                c.t += dt / .85;
-                const star = starsElement.children[c.index];
-                const r = star.getBoundingClientRect();
-                const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
-                const k = Math.min(1, c.t), e = k * k * (3 - 2 * k);
-                const x = c.x + (tx - c.x) * e + Math.sin(k * Math.PI) * c.bend, y = c.y + (ty - c.y) * e;
-                topParts.push({ x, y, vx: rand(-20, 20), vy: rand(-20, 20), g: 30, drag: 1, r: rand(5, 11), t: 0, life: .55, color: '#ffe08a' });
-                tctx.globalCompositeOperation = 'lighter';
-                drawGlow(tctx, '#fff1b8', x, y, 24, 1);
-                tctx.globalCompositeOperation = 'source-over';
-                if (c.t >= 1) {
-                    star.classList.add('lit');
-                    burst(tx, ty, 10, ['#ffe08a', '#ffffff'], 0);
-                }
-            }
-            comets = comets.filter(c => c.t < 1);
-        }
-
-        // ---------- Главный цикл ----------
-        let last = 0, time = 0;
-        function frame(now) {
-            const dt = Math.min(.05, Math.max(0, (now - last) / 1000 || 0));
-            last = now; time += dt;
-
-            // Лес плавно отзывается на курсор
-            const ease = 1 - Math.exp(-dt * 3.5);
-            const goalX = calmMotion ? 0 : (.5 - pointer.x / W) * 24, goalY = calmMotion ? 0 : (.5 - pointer.y / H) * 18;
-            cam.x += (goalX - cam.x) * ease;
-            cam.y += (goalY - cam.y) * ease;
-            const move = `translate3d(${cam.x.toFixed(2)}px, ${cam.y.toFixed(2)}px, 0)`;
-            backdrop.style.transform = move;
-            eyesLayer.style.transform = move;
-
-            // Зрачки следят за курсором, а без него — оглядываются
-            const idle = now - pointer.seen > 3500;
-            eyes.forEach((eye, i) => {
-                if (!eye.classList.contains('blink') && !eye.classList.contains('frozen')) return;
-                let dx, dy;
-                if (idle) {
-                    const beat = Math.floor(time / 1.7 + i * .37);
-                    dx = Math.sin(beat * 12.9 + i * 7) * 3;
-                    dy = Math.sin(beat * 7.3 + i * 3) * 1.8;
-                } else {
-                    const vx = pointer.x - (eye.offsetLeft + 50 + cam.x), vy = pointer.y - (eye.offsetTop + 50 + cam.y);
-                    const len = Math.hypot(vx, vy) || 1, pull = Math.min(1, len / 140);
-                    dx = vx / len * 3.2 * pull;
-                    dy = vy / len * 2.6 * pull;
-                }
-                const quick = 1 - Math.exp(-dt * 9);
-                eye.look.x += (dx - eye.look.x) * quick;
-                eye.look.y += (dy - eye.look.y) * quick;
-                eye.pupils.style.transform = `translate(${eye.look.x.toFixed(2)}px, ${eye.look.y.toFixed(2)}px)`;
-            });
-
-            // --- Сцена ---
-            sctx.clearRect(0, 0, W, H);
-            sctx.globalCompositeOperation = 'lighter';
-            for (const l of lights) {
-                const pulse = .55 + .45 * Math.sin(time * l.speed + l.phase);
-                drawGlow(sctx, l.color, bgRect.x + l.x * bgRect.w + cam.x, bgRect.y + l.y * bgRect.h + cam.y, l.r * bgRect.w * (.9 + pulse * .2), l.a * pulse);
-            }
-
-            nextMeteor -= dt;
-            if (nextMeteor < 0 && !calmMotion) {
-                meteor = { t: 0, x: rand(.62, .85), y: rand(.03, .12) };
-                nextMeteor = rand(9, 18);
-            }
-            if (meteor) {
-                meteor.t += dt / .9;
-                const fade = Math.sin(Math.min(1, meteor.t) * Math.PI);
-                const mx = bgRect.x + (meteor.x - meteor.t * .13) * bgRect.w, my = bgRect.y + (meteor.y + meteor.t * .13) * bgRect.h;
-                for (let i = 0; i < 14; i++) drawGlow(sctx, '#dfe6ff', mx + i * 6, my - i * 3.4, 7 - i * .42, fade * (1 - i / 14));
-                if (meteor.t >= 1) meteor = null;
-            }
-
-            for (const f of fireflies) {
-                f.a += dt * f.speed; f.b += dt * f.speed * .7;
-                const x = f.x * W + Math.sin(f.a) * 55 * f.depth + Math.sin(f.b * 2.3) * 18 + cam.x * f.depth * 2;
-                const y = f.y * H + Math.cos(f.b) * 45 * f.depth + cam.y * f.depth * 2;
-                const shine = Math.pow(.5 + .5 * Math.sin(f.a * 3 + f.b), 2);
-                drawGlow(sctx, f.color, x, y, 9 * f.depth, .12 + shine * .85);
-            }
-            sctx.globalCompositeOperation = 'source-over';
-            drawOwls(dt);
-            sceneParts = drawParts(sctx, sceneParts, dt);
-
-            // --- Поверх табло (рисуем только когда есть что) ---
-            if (featherRain && (rainClock += dt) > .16) {
-                rainClock = 0;
-                addFeather(rand(0, W), -20, rand(-30, 30), 40, Math.max(6, H / 70));
-            }
-            if (topDirty || topParts.length || comets.length) {
-                tctx.clearRect(0, 0, W, H);
-                topDirty = topParts.length + comets.length > 0;
-                drawComets(dt);
-                topParts = drawParts(tctx, topParts, dt);
-            }
-            sctx.globalAlpha = tctx.globalAlpha = 1;
-            requestAnimationFrame(frame);
-        }
-
-        document.addEventListener('DOMContentLoaded', initGame);
-    </script>
+  window.addEventListener('resize', () => {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    fx.resize();
+  });
+</script>
 </body>
 </html>
